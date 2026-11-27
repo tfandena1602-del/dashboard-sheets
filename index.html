@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Keuangan Kopi Senja</title>
+  <style>
+    body { font-family: sans-serif; background: #fdf6ec; color: #3b2a20; margin: 0; padding: 16px; }
+    h1 { text-align: center; }
+    .kartu-wadah { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+    .kpi { background: white; border-radius: 12px; padding: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.1);}
+    .kpi small { color: #6f4e37; }
+    .kpi strong { display: block; font-size: 20px; margin-top: 6px; }
+    .catatan { text-align: center; font-size: 13px; margin-top: 16px; }
+
+    table { width: 100%; border-collapse: collapse; background: white; margin-top: 24px; border-radius: 12px; overflow: hidden; }
+    th,td { padding: 10px; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    th { background: #6f4e37; color: white; }
+    tr:nth-child(even) { background: #fdf6ec; }
+
+    h2 { text-align: center; font-size: 18px; margin-top: 28px; }
+    .grafik { background: white; border-radius: 12px; padding: 16px; margin-top: 12px; }
+
+    .grafik-donat { max-width: 380px; margin-left: auto; margin-right: auto; }
+
+    .tombol-tahun { text-align: center; margin: 12px 0; }
+    .tombol-tahun button { padding: 8px 20px; margin: 0 4px; border: 2px solid #6f4e37; background: white; color: #6f4e37; border-radius: 20px; font-size: 16px; }
+    .tombol-tahun button.aktif { background: #6f4e37; color: white; }
+  </style>
+</head>
+<body>
+  <h1>Dashboard Keuangan Kopi Senja</h1>
+
+  <div class="tombol-tahun">
+    <button id="btn2025" onclick="tampilkan('2025')">2025</button>
+    <button id="btn2026" onclick="tampilkan('2026')">2026</button>
+  </div>
+  <div class="kartu-wadah" id="kartu"></div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Bulan</th>
+        <th>Pendapatan</th>
+        <th>HPP</th>
+        <th>Operasional</th>
+        <th>Laba</th>
+        <th>Margin</th>
+      </tr>
+    </thead>
+    <tbody id="badanTabel"></tbody>
+  </table>
+
+  <h2>Grafik Pendapatan dan Laba</h2>
+  <div class="grafik">
+    <canvas id="grafikBulanan"></canvas>
+  </div>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+  <h2>Komposisi Pendapatan</h2>
+  <div class="grafik grafik-donat">
+    <canvas id="grafikDonat"></canvas>
+  </div>
+  <p class="catatan">Data simulasi untuk tujuan portofolio.</p>
+  <script>
+    const LINK_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTLibIoQSi5HFDJtbfo1wDuJnaDP-b7wvUPxJFnJJyI5iADjHVNUj8rKTbST1TNLhDmUh3uTfzP8DYY/pub?gid=0&single=true&output=csv";
+    let dataTahun = {};
+
+    function ubahCsv(teks) {
+      const baris = teks.trim().split("\n");
+      const judul = baris[0].split(",").map(function (j) { return j.trim(); });
+      const hasil = [];
+      for (let i = 1; i < baris.length; i++) {
+        const sel = baris[i].split(",");
+        const objek = {};
+        judul.forEach(function (j, n) {
+          objek[j] = isNaN(sel[n]) ? sel[n].trim() : Number(sel[n]);
+        });
+        hasil.push(objek);
+      }
+      return hasil;
+    }
+
+function kelompokkan(data) {
+      const hasil = {};
+      data.forEach(function (d) {
+        const t = String(d.tahun);
+        if (!hasil[t]) { hasil[t] = []; }
+        hasil[t].push(d);
+      });
+      return hasil;
+    }
+
+    function rupiah(angka) {
+      return "Rp" + angka.toLocaleString("id-ID");
+    }
+
+    function jumlahkan(data, kolom) {
+      return data.reduce(function (jumlah, d) {
+        return jumlah + d[kolom];
+      }, 0);
+    }
+
+    let grafikBatang = null;
+    let grafikDonat = null;
+
+    function tampilkan(tahun) {
+      const data = dataTahun[tahun];
+    
+    const totalPendapatan = jumlahkan(data, "pendapatan");
+    const totalHpp = jumlahkan(data, "hpp");
+    const totalOperasional = jumlahkan(data, "operasional");
+    const totalLaba = totalPendapatan - totalHpp - totalOperasional;
+    const margin = (totalLaba / totalPendapatan * 100).toFixed(1) + "%";
+
+    const daftarKpi = [
+      { judul: "Pendapatan", nilai: rupiah(totalPendapatan) },
+      { judul: "HPP", nilai: rupiah(totalHpp) },
+      { judul: "Operasional", nilai: rupiah(totalOperasional) },
+      { judul: "Laba", nilai: rupiah(totalLaba) },
+      { judul: "Margin", nilai: margin }
+    ];
+
+    const wadah = document.getElementById("kartu");
+    wadah.innerHTML ="";
+    daftarKpi.forEach(function (k) {
+      wadah.innerHTML += '<div class="kpi"><small>' + k.judul + '</small><strong>' + k.nilai + '</strong></div>';
+    });
+
+    const badan = document.getElementById("badanTabel");
+    badan.innerHTML = "";
+    data.forEach(function (d) {
+      const laba = d.pendapatan - d.hpp - d.operasional;
+      const marginBulan = (laba / d.pendapatan * 100).toFixed(1) + "%";
+      badan.innerHTML +="<tr>"
+      +"<td>" + d.bulan + "</td>"
+      +"<td>" + rupiah(d.pendapatan) + "</td>"
+      +"<td>" + rupiah(d.hpp) + "</td>"
+      +"<td>" + rupiah(d.operasional) + "</td>"
+      +"<td>" + rupiah(laba) + "</td>"
+      +"<td>" + marginBulan + "</td>"
+      +"</tr>";
+    });
+
+    const labelBulan = data.map(function (d) { return d.bulan; });
+    const dataPendapatan = data.map(function (d) { return d.pendapatan; });
+    const dataLaba = data.map(function (d) {
+      return d.pendapatan - d.hpp - d.operasional;
+    });
+
+      if (grafikBatang) { grafikBatang.destroy(); }
+      if (grafikDonat) { grafikDonat.destroy(); }
+
+    grafikBatang = new Chart(document.getElementById("grafikBulanan"), {
+      type: "bar",
+      data: {
+        labels: labelBulan,
+        datasets: [
+          { label: "Pendapatan", data: dataPendapatan, backgroundColor: "#6f4e37" },
+          { label: "Laba", data: dataLaba, backgroundColor: "#d9a066" }
+        ]
+      }
+    });
+
+    grafikDonat = new Chart(document.getElementById("grafikDonat"), {
+      type: "doughnut",
+      data: {
+        labels: ["HPP", "Operasional", "Laba"],
+        datasets: [
+          {
+            data: [totalHpp, totalOperasional, totalLaba],
+            backgroundColor: ["#6f4e37", "#c4a484", "#2e7d32"]
+          }
+        ]
+      }
+    });
+
+      document.getElementById("btn2025").className = (tahun === "2025") ? "aktif" : "";
+      document.getElementById("btn2026").className = (tahun === "2026") ? "aktif" : "";
+    }
+
+    fetch(LINK_CSV)
+    .then(function (r) { return r.text(); })
+    .then(function (teks){
+      dataTahun = kelompokkan(ubahCsv(teks));
+      tampilkan("2026");
+    })
+    .catch(function (e) {
+      document.getElementById("kartu").innerHTML = "Gagal memuat: " + e;
+    });
+  </script>
+</body>
+</html>
